@@ -95,7 +95,8 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
     let manager = CLLocationManager()
     @Published var recording = false
     @Published var error: String?
-    var receive: ((Spot)->Void)?\n    var softwareFlag: Bool?
+    var receive: ((Spot)->Void)?
+    var softwareFlag: Bool?
     override init() {
         super.init()
         manager.delegate = self
@@ -117,7 +118,8 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations values:[CLLocation]) {
         guard let last = values.last, last.horizontalAccuracy >= 0 else { return }
-        softwareFlag = last.sourceInformation?.isSimulatedBySoftware\n        receive?(Spot(last.coordinate,time:last.timestamp.timeIntervalSince1970))
+        softwareFlag = last.sourceInformation?.isSimulatedBySoftware
+        receive?(Spot(last.coordinate,time:last.timestamp.timeIntervalSince1970))
         if !recording { receive = nil }
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -301,7 +303,8 @@ struct AtlasMap: View {
                 Spacer()
                 Button { if let target { name([target]) } } label: { Image(systemName:"star") }.disabled(target == nil)
                 Menu {
-                    Button("Check iPhone location") { checkDeviceLocation() }.disabled(cursor == nil || gps.recording)\n                    Button("Save journey") { name(route) }.disabled(route.isEmpty)
+                    Button("Check iPhone location") { checkDeviceLocation() }.disabled(cursor == nil || gps.recording)
+                    Button("Save journey") { name(route) }.disabled(route.isEmpty)
                     Button("Import GPX") { importing = true }.disabled(gps.recording)
                     Button("Export GPX") { document = GPXFile(route); exporting = true }.disabled(route.isEmpty)
                     Button("Undo last point") { replace(Array(route.dropLast())) }.disabled(route.isEmpty || gps.recording)
@@ -496,5 +499,6 @@ struct AtlasMap: View {
         }
     }
 }
+
 
 
