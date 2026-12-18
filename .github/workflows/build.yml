@@ -15,6 +15,7 @@ jobs:
           persist-credentials: false
       - name: Compile for iPhone
         run: |
+          bash fetch-engine.sh
           xcodebuild -version
           xcodebuild -project Atlas.xcodeproj -target Atlas -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/Payload" build
       - name: Check and package
@@ -26,6 +27,9 @@ jobs:
           test -s Payload/Atlas.app/Assets.car
           test -x Payload/Atlas.app/PlugIns/AtlasLive.appex/AtlasLive
           plutil -extract NSSupportsLiveActivities raw Payload/Atlas.app/Info.plist | grep true
+          test -s Payload/Atlas.app/ThirdParty.txt
+          plutil -extract LSApplicationQueriesSchemes.0 raw Payload/Atlas.app/Info.plist | grep -x localdevvpn
+          plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw Payload/Atlas.app/Info.plist | grep -x atlaslocal
           zip -qry "$GITHUB_WORKSPACE/Atlas.ipa" Payload/Atlas.app
           unzip -t "$GITHUB_WORKSPACE/Atlas.ipa"
       - uses: actions/upload-artifact@v6

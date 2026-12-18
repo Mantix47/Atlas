@@ -129,6 +129,7 @@ enum Panel: String, Identifiable {
     var id: String { rawValue }
 }
 struct AtlasMap: View {
+    @StateObject private var device = DeviceSession()
     @StateObject private var link = AtlasLink()
     @Environment(\.scenePhase) private var phase
     @AppStorage("liveStatus") private var liveStatus = true
@@ -180,7 +181,10 @@ struct AtlasMap: View {
         }
         .background(Color(white:0.08)).tint(violet)
         .onAppear(perform:load)
-        .onChange(of:cursor) { _,point in link.update(point) }
+        .onChange(of:cursor) { _,point in link.update(point); device.move(point) }
+        .onReceive(device.$problem) { reason in
+            if let reason { message = reason; device.problem = nil; playing = false; joystick = false }
+        }
         .onChange(of:liveMode) { _,_ in refreshLive() }
         .onChange(of:liveStatus) { _,_ in refreshLive() }
         .onChange(of:route.count) { _,_ in refreshLive() }
@@ -249,7 +253,7 @@ struct AtlasMap: View {
                 Text(cursor?.label ?? target?.label ?? "Pick a spot").font(.headline.monospacedDigit()).minimumScaleFactor(0.6)
             }
             Spacer()
-            Button("GPS") { locate(false) }.disabled(gps.recording).buttonStyle(.bordered).buttonBorderShape(.capsule)
+            Button(device.enabled ? "DVT" : "GPS") { if device.enabled { panel = .settings } else { locate(false) } }.disabled(gps.recording).buttonStyle(.bordered).buttonBorderShape(.capsule)
             Button { panel = .settings } label: { Image(systemName:"gearshape.fill") }
         }.padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:26))
     }
@@ -292,7 +296,7 @@ struct AtlasMap: View {
             HStack {
                 VStack(alignment:.leading,spacing:3) {
                     Text(target?.label ?? "Select a target").font(.headline.monospacedDigit()).textSelection(.enabled)
-                    Text("\(link.status == "USB connected" ? "USB link" : "Preview") • \(route.count) route points").font(.caption).foregroundStyle(.secondary)
+                    Text("\(link.status == "USB connected" ? "USB link" : device.status) • \(route.count) route points").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { if let target { name([target]) } } label: { Image(systemName:"star") }.disabled(target == nil)
@@ -315,7 +319,7 @@ struct AtlasMap: View {
                 Button { play() } label: { Label(playing ? "Pause" : "Play",systemImage:playing ? "pause.fill" : "play.fill") }
                     .disabled(route.count < 2 || gps.recording)
                 Spacer()
-                Button { stop() } label: { Image(systemName:"stop.fill") }.accessibilityLabel("Stop simulation")
+                Button { stop(); device.disable() } label: { Image(systemName:"stop.fill") }.accessibilityLabel("Stop simulation")
                 Spacer()
                 Button { if gps.recording { gps.stop(); gps.receive = nil; persist() } else { locate(true) } } label: {
                     Label(gps.recording ? "Finish" : "Record",systemImage:"record.circle").foregroundStyle(.red)
@@ -359,6 +363,9 @@ struct AtlasMap: View {
                     }
                 case .settings:
                     Form {
+                        DevicePanel(session:device,pairing:device.pairing) {
+                            link.close(); stop(); device.enable(); panel = nil
+                        }
                         Section("Simulation") {
                             Text("Speed: \(speed,specifier:"%.0f") km/h")
                             Slider(value:$speed,in:1...150,step:1)
@@ -375,7 +382,7 @@ struct AtlasMap: View {
                             Text(link.status)
                             if !link.code.isEmpty { Text(link.code).font(.largeTitle.monospacedDigit()).textSelection(.enabled) }
                             if link.code.isEmpty && link.status != "USB connected" {
-                                Button("Enable USB link") { link.open() }
+                                Button("Enable USB link") { link.open() }.disabled(device.enabled)
                             } else {
                                 Button("Disconnect", role:.destructive) { link.close() }
                             }
@@ -383,7 +390,7 @@ struct AtlasMap: View {
                         }
                         Section("Atlas") {
                             Toggle("Live Activities",isOn:$liveStatus)
-                            Text("Without Atlas Link, controls only move the marker on this map.")
+                            Text("Preview only moves the map marker. Choose Device GPS or USB to start a developer session.")
                             Text("Record appends GPS points while Atlas is open. Your journeys stay on this device.")
                         }
                     }
