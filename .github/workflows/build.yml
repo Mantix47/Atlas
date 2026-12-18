@@ -13,6 +13,11 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Check session routing and GPS verification
+        run: |
+          swiftc -parse-as-library -D ATLAS_TESTS Atlas/Verification.swift -o "$RUNNER_TEMP/check-atlas"
+          "$RUNNER_TEMP/check-atlas"
+          python3 test_link.py
       - name: Compile for iPhone
         run: |
           bash fetch-engine.sh

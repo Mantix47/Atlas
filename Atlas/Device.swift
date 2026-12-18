@@ -43,6 +43,14 @@ struct PairingStore {
     @Published var route = false
     @Published var status = "Preview"
     @Published var problem: String?
+    @Published var sentID: UUID?
+    @Published var result = ""
+    @Published var lastIssue = ""
+    var setupHint: String {
+        if !paired { return "Pairing required. LocalDevVPN alone cannot start a device session." }
+        if !route { return "Connect LocalDevVPN, return here and refresh the VPN route." }
+        return "Pairing file and VPN route found. Teleport will test the developer connection."
+    }
     private var busy = false
     private var pending: Spot?
     private var clearRequested = false
@@ -59,12 +67,14 @@ struct PairingStore {
     }
     func disable() {
         enabled = false
+        result = ""; sentID = nil
         pending = nil
         clearRequested = true
         drain()
     }
     func move(_ point:Spot?) {
         guard enabled else { return }
+        sentID = nil; result = ""
         pending = point
         if point == nil { clearRequested = true }
         drain()
@@ -103,10 +113,16 @@ struct PairingStore {
             }.value
             busy = false
             switch result {
-            case .success: active = true; status = "Device simulation"
+            case .success:
+                active = true
+                if enabled && !clearRequested && pending == nil {
+                    status = "Command sent"
+                    lastIssue = ""
+                    sentID = p.id
+                }
             case .failure(let error):
                 active = false; enabled = false; pending = nil; status = "Preview"
-                problem = error.localizedDescription + " Check the location on your device."
+                lastIssue = error.localizedDescription; problem = lastIssue
             }
             drain()
         }
@@ -124,6 +140,8 @@ struct DevicePanel: View {
     var activate: () -> Void
     var body: some View {
         Section("Device GPS • iOS \(UIDevice.current.systemVersion)") {
+            Text(session.setupHint).foregroundStyle(session.paired && session.route ? Color.mint : Color.orange)
+            if !session.lastIssue.isEmpty { Text(session.lastIssue).foregroundStyle(.orange) }
             Text("Enable Developer Mode in Privacy & Security. Use only your own device on a trusted network.")
             if session.paired {
                 Label("Pairing saved",systemImage:"checkmark.circle.fill")
@@ -154,6 +172,8 @@ struct DevicePanel: View {
                 } else {
                     Text("Create an RPPairing file once on a computer with idevice_pair. Import it here. Keep it private.")
                 }
+                Link("One-time pairing tool for your computer",destination:URL(string:"https://github.com/jkcoxson/idevice_pair/releases")!)
+                Text("Use RPPairing, not a SideStore .mobiledevicepairing file. Do not share your pairing file.")
                 Button("Import RPPairing") { importing = true }.disabled(pairing.isBusy)
                     .fileImporter(isPresented:$importing,allowedContentTypes:[.item]) { result in
                         do { try session.store.install(result.get()); session.check(); notice = "" }
@@ -167,11 +187,18 @@ struct DevicePanel: View {
             if session.enabled {
                 Button("Stop device simulation",role:.destructive) { session.disable() }
             } else {
-                Button("Use device GPS simulation") { activate() }.disabled(!session.paired || !session.route)
+                Button("Enable device controls") { activate() }.disabled(!session.paired || !session.route)
             }
             Text("Keep LocalDevVPN connected. Tap Teleport, use the joystick or play a journey. Tap Stop before disconnecting. Verify results in Maps.")
         }
         .onAppear { session.check() }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if Task.isCancelled { return }
+                session.check()
+            }
+        }
         .onChange(of:phase) { _,p in if p == .active { session.check() } }
         .onChange(of:pairing.phase) { _,p in if p == .succeeded { session.check(); notice = "" } }
     }

@@ -97,6 +97,7 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var error: String?
     var receive: ((Spot)->Void)?
     var softwareFlag: Bool?
+    var accuracy: Double = -1
     override init() {
         super.init()
         manager.delegate = self
@@ -104,6 +105,8 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyBest
     }
     func start(_ continuous: Bool) {
+        manager.allowsBackgroundLocationUpdates = continuous && UserDefaults.standard.bool(forKey:"backgroundRecording")
+        manager.showsBackgroundLocationIndicator = manager.allowsBackgroundLocationUpdates
         recording = continuous
         switch manager.authorizationStatus {
         case .notDetermined: manager.requestWhenInUseAuthorization()
@@ -112,12 +115,13 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
         default: stop(); error = "Allow location access in Settings to use GPS."
         }
     }
-    func stop() { manager.stopUpdatingLocation(); recording = false }
+    func stop() { manager.stopUpdatingLocation(); manager.allowsBackgroundLocationUpdates = false; recording = false; receive = nil }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         if receive != nil && manager.authorizationStatus != .notDetermined { start(recording) }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations values:[CLLocation]) {
         guard let last = values.last, last.horizontalAccuracy >= 0 else { return }
+        accuracy = last.horizontalAccuracy
         softwareFlag = last.sourceInformation?.isSimulatedBySoftware
         receive?(Spot(last.coordinate,time:last.timestamp.timeIntervalSince1970))
         if !recording { receive = nil }
@@ -134,6 +138,7 @@ struct AtlasMap: View {
     @StateObject private var device = DeviceSession()
     @StateObject private var link = AtlasLink()
     @Environment(\.scenePhase) private var phase
+    @AppStorage("backgroundRecording") private var backgroundRecording = false
     @AppStorage("liveStatus") private var liveStatus = true
     var liveMode: String? { gps.recording ? "Recording" : playing ? "Playing" : joystick ? "Joystick" : cursor == nil ? nil : "Target" }
     func refreshLive() { link.live(liveStatus ? liveMode : nil, route.count) }
@@ -142,6 +147,9 @@ struct AtlasMap: View {
     @State private var camera: MapCameraPosition = .automatic
     @State private var target: Spot?
     @State private var cursor: Spot?
+    @State private var verifyID: UUID?
+    @State private var resumeTeleport = false
+    @State private var checkTask: Task<Void,Never>?
     @State private var panel: Panel?
     @State private var query = ""
     @State private var results = [MKMapItem]()
@@ -184,8 +192,22 @@ struct AtlasMap: View {
         .background(Color(white:0.08)).tint(violet)
         .onAppear(perform:load)
         .onChange(of:cursor) { _,point in link.update(point); device.move(point) }
+        .onChange(of:device.sentID) { _,id in
+            guard let id, id == verifyID, id == cursor?.id else { return }
+            device.result = "Checking iPhone location…"
+            checkTask?.cancel()
+            checkTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds:1_500_000_000)
+                guard !Task.isCancelled, verifyID == id, device.enabled, cursor?.id == id else { return }
+                checkDeviceLocation(automatic:true)
+                try? await Task.sleep(nanoseconds:12_000_000_000)
+                if !Task.isCancelled && device.result == "Checking iPhone location…" && verifyID == id {
+                    device.result = "Unverified • no fresh GPS reading"
+                }
+            }
+        }
         .onReceive(device.$problem) { reason in
-            if let reason { message = reason; device.problem = nil; playing = false; joystick = false }
+            if let reason { message = reason; device.problem = nil; stop() }
         }
         .onChange(of:liveMode) { _,_ in refreshLive() }
         .onChange(of:liveStatus) { _,_ in refreshLive() }
@@ -193,13 +215,13 @@ struct AtlasMap: View {
         .onChange(of:phase) { _,value in
             if value == .background {
                 link.close(); offset = .zero
-                if gps.recording { gps.stop(); gps.receive = nil; persist() }
+                if gps.recording { if !backgroundRecording { gps.stop() }; persist() }
                 playing = false
             }
         }
         .onReceive(timer) { _ in tick() }
-        .onReceive(gps.$error) { if let error = $0 { message = error; gps.error = nil } }
-        .sheet(item:$panel) { page in sheet(page) }
+        .onReceive(gps.$error) { if let error = $0 { message = error; gps.error = nil; if verifyID != nil { device.result = "GPS check unavailable" } } }
+        .sheet(item:$panel, onDismiss:{ resumeTeleport = false }) { page in sheet(page) }
         .fileImporter(isPresented:$importing, allowedContentTypes:[.item]) { result in
             do { replace(try TrackReader().read(result.get())) }
             catch { message = "Choose a valid UTF-8 GPX file under 8 MB with up to 25,000 points." }
@@ -298,11 +320,18 @@ struct AtlasMap: View {
             HStack {
                 VStack(alignment:.leading,spacing:3) {
                     Text(target?.label ?? "Select a target").font(.headline.monospacedDigit()).textSelection(.enabled)
-                    Text("\(link.status == "USB connected" ? "USB link" : device.status) • \(route.count) route points").font(.caption).foregroundStyle(.secondary)
+                    if device.result.isEmpty {
+                        Text("\(link.status == "USB connected" ? "USB link" : device.status) • \(route.count) route points").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(device.result).font(.caption.bold()).foregroundStyle(device.result == FixVerdict.verified.rawValue ? Color.mint : Color.orange)
+                    }
                 }
                 Spacer()
                 Button { if let target { name([target]) } } label: { Image(systemName:"star") }.disabled(target == nil)
                 Menu {
+                    Button("Preview on map only") {
+                        if let target { stop(); cursor = Spot(target.coordinate); focus(target) }
+                    }.disabled(target == nil || device.enabled || link.status == "USB connected")
                     Button("Check iPhone location") { checkDeviceLocation() }.disabled(cursor == nil || gps.recording)
                     Button("Save journey") { name(route) }.disabled(route.isEmpty)
                     Button("Import GPX") { importing = true }.disabled(gps.recording)
@@ -312,9 +341,9 @@ struct AtlasMap: View {
                 } label: { Image(systemName:"ellipsis.circle").font(.title2) }
             }
             HStack {
-                Button { if let target { stop(); cursor = target; focus(target) } } label: {
+                Button { teleport() } label: {
                     Label("Teleport",systemImage:"location.fill").frame(maxWidth:.infinity)
-                }.buttonStyle(.borderedProminent).disabled(target == nil)
+                }.buttonStyle(.borderedProminent).disabled(target == nil || gps.recording)
                 Button("Add point") { if let target { stop(); library.route.append(target); persist() } }
                     .buttonStyle(.bordered).disabled(target == nil || gps.recording)
             }.controlSize(.large)
@@ -324,7 +353,7 @@ struct AtlasMap: View {
                 Spacer()
                 Button { stop(); device.disable() } label: { Image(systemName:"stop.fill") }.accessibilityLabel("Stop simulation")
                 Spacer()
-                Button { if gps.recording { gps.stop(); gps.receive = nil; persist() } else { locate(true) } } label: {
+                Button { if gps.recording { if !backgroundRecording { gps.stop() }; persist() } else { locate(true) } } label: {
                     Label(gps.recording ? "Finish" : "Record",systemImage:"record.circle").foregroundStyle(.red)
                 }
                 Spacer()
@@ -367,7 +396,14 @@ struct AtlasMap: View {
                 case .settings:
                     Form {
                         DevicePanel(session:device,pairing:device.pairing) {
+                            let sendNow = resumeTeleport
                             link.close(); stop(); device.enable(); panel = nil
+                            if sendNow && device.enabled { teleport() }
+                        }
+                        if resumeTeleport {
+                            Section {
+                                Text("Enabling device controls will send the selected target. Dismiss to cancel.")
+                            }
                         }
                         Section("Simulation") {
                             Text("Speed: \(speed,specifier:"%.0f") km/h")
@@ -394,7 +430,8 @@ struct AtlasMap: View {
                         Section("Atlas") {
                             Toggle("Live Activities",isOn:$liveStatus)
                             Text("Preview only moves the map marker. Choose Device GPS or USB to start a developer session.")
-                            Text("Record appends GPS points while Atlas is open. Your journeys stay on this device.")
+                            Toggle("Keep recording when locked",isOn:$backgroundRecording).disabled(gps.recording)
+                            Text("If enabled, GPS recording continues in the background until you tap Finish. Journeys stay on your device.")
                         }
                     }
                 }
@@ -402,15 +439,44 @@ struct AtlasMap: View {
         }.presentationDetents([.medium,.large])
     }
 
-    func checkDeviceLocation() {
+    func teleport() {
+        guard let target, !gps.recording else { return }
+        device.check()
+        let mode = Destination.choose(usb:link.status == "USB connected",paired:device.paired,vpn:device.route)
+        switch mode {
+        case .needsPairing, .needsVPN:
+            stop()
+            device.disable()
+            resumeTeleport = true
+            panel = .settings
+            return
+        case .local:
+            link.close()
+            if !device.enabled { device.enable() }
+            guard device.enabled else { return }
+        case .usb: break
+        }
+        stop()
+        let fresh = Spot(target.coordinate)
+        if mode == .local { verifyID = fresh.id }
+        cursor = fresh
+        focus(fresh)
+    }
+
+    func checkDeviceLocation(automatic:Bool = false) {
         guard let expected = cursor, !gps.recording else { return }
         let requested = Date().timeIntervalSince1970
         gps.receive = { actual in
-            let flag = gps.softwareFlag.map { $0 ? "Yes" : "No" } ?? "Unavailable"
-            let distance = Int(expected.distance(actual).rounded())
-            let stale = (actual.time ?? 0) < requested - 2
-            let note = stale ? "Cached result. Try again." : "Compared with the Atlas marker at the time of the request."
-            message = "iOS location: \(actual.label)\nDistance from marker: \(distance) m\nMarked as simulated by iOS: \(flag)\n\(note)"
+            guard cursor?.id == expected.id else { return }
+            let distance = expected.distance(actual)
+            let age = Date().timeIntervalSince1970 - (actual.time ?? 0)
+            let verdict: FixVerdict = (actual.time ?? 0) < requested - 1 ? .outdated :
+                .evaluate(age:age,accuracy:gps.accuracy,distance:distance,simulated:gps.softwareFlag)
+            device.result = verdict.rawValue
+            if !automatic || verdict != .verified {
+                let flag = gps.softwareFlag.map { $0 ? "Yes" : "No" } ?? "Unknown"
+                message = "\(verdict.rawValue)\nDistance to target: \(Int(distance.rounded())) m\nAccuracy: ±\(Int(gps.accuracy.rounded())) m\nMarked simulated by iOS: \(flag)\nUse the menu to check again."
+            }
         }
         gps.start(false)
     }
@@ -467,6 +533,7 @@ struct AtlasMap: View {
         if let first = points.first { select(first) }
     }
     func stop() {
+        verifyID = nil; checkTask?.cancel(); device.result = ""
         playing = false; joystick = false; offset = .zero; cursor = nil; index = 0; progress = 0
     }
     func play() {
@@ -499,6 +566,7 @@ struct AtlasMap: View {
         }
     }
 }
+
 
 
 

@@ -25,5 +25,9 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Atlas uses your local network for device pairing and the LocalDevVPN developer tunnel.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 </dict>
 </plist>
