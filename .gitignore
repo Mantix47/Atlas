@@ -2,3 +2,8 @@ __pycache__/
 Vendor/idevice/*.a
 *.rppairing
 *.mobiledevicepairing
+*.plist
+!Atlas/Device.plist
+!Atlas/Live.plist
+*.mobiledevicepair
+*.PLIST
