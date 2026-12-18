@@ -1,0 +1,17 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+A00000000000000000000001 = { isa = PBXProject; buildConfigurationList = A00000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = ar; knownRegions = (ar,en,Base,); mainGroup = A00000000000000000000003; productRefGroup = A00000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000005,); };
+A00000000000000000000003 = { isa = PBXGroup; children = (A00000000000000000000006,A00000000000000000000004,); sourceTree = "<group>"; };
+A00000000000000000000004 = { isa = PBXGroup; children = (A00000000000000000000007,); name = Products; sourceTree = "<group>"; };
+A00000000000000000000006 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Atlas/AtlasApp.swift; sourceTree = "<group>"; };
+A00000000000000000000007 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = Atlas.app; sourceTree = BUILT_PRODUCTS_DIR; };
+A00000000000000000000008 = { isa = PBXBuildFile; fileRef = A00000000000000000000006; };
+A00000000000000000000009 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000008,); runOnlyForDeploymentPostprocessing = 0; };
+A00000000000000000000005 = { isa = PBXNativeTarget; buildConfigurationList = A0000000000000000000000A; buildPhases = (A00000000000000000000009,); buildRules = (); dependencies = (); name = Atlas; productName = Atlas; productReference = A00000000000000000000007; productType = "com.apple.product-type.application"; };
+A00000000000000000000002 = { isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000B,A0000000000000000000000C,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+A0000000000000000000000B = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; }; name = Debug; };
+A0000000000000000000000C = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; }; name = Release; };
+A0000000000000000000000A = { isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000D,A0000000000000000000000E,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+A0000000000000000000000D = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = Atlas; PRODUCT_BUNDLE_IDENTIFIER = org.example.atlaslocal; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "أطلس"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = 1; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1; }; name = Debug; };
+A0000000000000000000000E = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = Atlas; PRODUCT_BUNDLE_IDENTIFIER = org.example.atlaslocal; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "أطلس"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = 1; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1; }; name = Release; };
+}; rootObject = A00000000000000000000001; }

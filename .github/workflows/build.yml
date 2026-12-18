@@ -1,0 +1,33 @@
+name: Build Atlas IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compile for iPhone
+        run: |
+          xcodebuild -version
+          xcodebuild -project Atlas.xcodeproj -target Atlas -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/Payload" build
+      - name: Check and package
+        run: |
+          cd "$RUNNER_TEMP"
+          test -x Payload/Atlas.app/Atlas
+          plutil -lint Payload/Atlas.app/Info.plist
+          lipo Payload/Atlas.app/Atlas -verify_arch arm64
+          zip -qry "$GITHUB_WORKSPACE/Atlas.ipa" Payload/Atlas.app
+          unzip -t "$GITHUB_WORKSPACE/Atlas.ipa"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Atlas-unsigned
+          path: Atlas.ipa
+          if-no-files-found: error
+
