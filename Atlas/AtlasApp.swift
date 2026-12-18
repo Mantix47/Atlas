@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
     }
 }
 typealias Coordinate = CLLocationCoordinate2D
-struct Spot: Codable, Identifiable {
+struct Spot: Codable, Identifiable, Equatable {
     var id = UUID()
     var latitude: Double
     var longitude: Double
@@ -77,7 +77,8 @@ final class TrackReader: NSObject, XMLParserDelegate {
     }
 }
 struct GPXFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.xml] }
+    static let gpx = UTType(filenameExtension:"gpx") ?? .xml
+    static var readableContentTypes: [UTType] { [gpx] }
     var data: Data
     init(_ points:[Spot]) {
         let fmt = ISO8601DateFormatter()
@@ -128,6 +129,11 @@ enum Panel: String, Identifiable {
     var id: String { rawValue }
 }
 struct AtlasMap: View {
+    @StateObject private var link = AtlasLink()
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("liveStatus") private var liveStatus = true
+    var liveMode: String? { gps.recording ? "Recording" : playing ? "Playing" : joystick ? "Joystick" : cursor == nil ? nil : "Target" }
+    func refreshLive() { link.live(liveStatus ? liveMode : nil, route.count) }
     @StateObject private var gps = GPS()
     @State private var library = Library()
     @State private var camera: MapCameraPosition = .automatic
@@ -161,19 +167,30 @@ struct AtlasMap: View {
     var file: URL { URL.documentsDirectory.appending(path:"Atlas.json") }
 
     var body: some View {
-        VStack(spacing:0) {
+        ZStack(alignment:.bottom) {
             ZStack {
                 map
                 VStack {
                     header
                     Spacer()
-                    controls
+                    controls.padding(.bottom,202)
                 }.padding(.horizontal,12)
             }
-            footer
+            footer.padding(.horizontal,8)
         }
         .background(Color(white:0.08)).tint(violet)
         .onAppear(perform:load)
+        .onChange(of:cursor) { _,point in link.update(point) }
+        .onChange(of:liveMode) { _,_ in refreshLive() }
+        .onChange(of:liveStatus) { _,_ in refreshLive() }
+        .onChange(of:route.count) { _,_ in refreshLive() }
+        .onChange(of:phase) { _,value in
+            if value == .background {
+                link.close(); offset = .zero
+                if gps.recording { gps.stop(); gps.receive = nil; persist() }
+                playing = false
+            }
+        }
         .onReceive(timer) { _ in tick() }
         .onReceive(gps.$error) { if let error = $0 { message = error; gps.error = nil } }
         .sheet(item:$panel) { page in sheet(page) }
@@ -181,7 +198,7 @@ struct AtlasMap: View {
             do { replace(try TrackReader().read(result.get())) }
             catch { message = "Choose a valid UTF-8 GPX file under 8 MB with up to 25,000 points." }
         }
-        .fileExporter(isPresented:$exporting, document:document, contentType:.xml, defaultFilename:"Atlas.gpx") { result in
+        .fileExporter(isPresented:$exporting, document:document, contentType:GPXFile.gpx, defaultFilename:"Atlas.gpx") { result in
             if case .failure = result { message = "Export failed." }
         }
         .alert("Save to library", isPresented:$naming) {
@@ -227,7 +244,7 @@ struct AtlasMap: View {
     var header: some View {
         HStack {
             VStack(alignment:.leading,spacing:4) {
-                Text(gps.recording ? "● RECORDING" : playing ? "● PLAYING" : cursor == nil ? "● NOT SIMULATING" : "● SIMULATING")
+                Text(gps.recording ? "● RECORDING" : playing ? "● PLAYING" : cursor == nil ? "● NOT SPOOFING" : "● SIMULATING")
                     .font(.caption2.monospaced().bold()).tracking(1.4).foregroundStyle(gps.recording ? Color.red : violet)
                 Text(cursor?.label ?? target?.label ?? "Pick a spot").font(.headline.monospacedDigit()).minimumScaleFactor(0.6)
             }
@@ -238,7 +255,7 @@ struct AtlasMap: View {
     }
     func tool(_ symbol:String,_ label:String,_ action:@escaping ()->Void) -> some View {
         Button(action:action) {
-            Image(systemName:symbol).font(.title3).frame(width:46,height:46)
+            Image(systemName:symbol).font(.title3).frame(width:42,height:42)
                 .background(.regularMaterial,in:Circle())
         }.foregroundStyle(.white).accessibilityLabel(label)
     }
@@ -275,7 +292,7 @@ struct AtlasMap: View {
             HStack {
                 VStack(alignment:.leading,spacing:3) {
                     Text(target?.label ?? "Select a target").font(.headline.monospacedDigit()).textSelection(.enabled)
-                    Text("Atlas preview only • \(route.count) route points").font(.caption).foregroundStyle(.secondary)
+                    Text("\(link.status == "USB connected" ? "USB link" : "Preview") • \(route.count) route points").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { if let target { name([target]) } } label: { Image(systemName:"star") }.disabled(target == nil)
@@ -306,7 +323,7 @@ struct AtlasMap: View {
                 Spacer()
                 Button { panel = .settings } label: { Text("\(speed,specifier:"%.0f") km/h") }
             }.font(.subheadline.bold())
-        }.padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:28))
+        }.padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:34))
     }
     @ViewBuilder func sheet(_ page:Panel) -> some View {
         NavigationStack {
@@ -354,8 +371,19 @@ struct AtlasMap: View {
                             Text("\(meters/1000,specifier:"%.2f") km • \(route.count) points")
                             Text("Importing or loading a journey replaces the current route. Save it first to keep a copy.")
                         }
+                        Section("USB developer session") {
+                            Text(link.status)
+                            if !link.code.isEmpty { Text(link.code).font(.largeTitle.monospacedDigit()).textSelection(.enabled) }
+                            if link.code.isEmpty && link.status != "USB connected" {
+                                Button("Enable USB link") { link.open() }
+                            } else {
+                                Button("Disconnect", role:.destructive) { link.close() }
+                            }
+                            Text("Connect a trusted PC by USB and enter this code in Atlas Link. The PC can apply simulated locations through iOS Developer Mode. Keep Atlas open. Stop the simulation before disconnecting.")
+                        }
                         Section("Atlas") {
-                            Text("Teleport and joystick move the preview marker only. Other apps still see your actual location.")
+                            Toggle("Live Activities",isOn:$liveStatus)
+                            Text("Without Atlas Link, controls only move the marker on this map.")
                             Text("Record appends GPS points while Atlas is open. Your journeys stay on this device.")
                         }
                     }

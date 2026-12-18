@@ -23,6 +23,9 @@ jobs:
           test -x Payload/Atlas.app/Atlas
           plutil -lint Payload/Atlas.app/Info.plist
           lipo Payload/Atlas.app/Atlas -verify_arch arm64
+          test -s Payload/Atlas.app/Assets.car
+          test -x Payload/Atlas.app/PlugIns/AtlasLive.appex/AtlasLive
+          plutil -extract NSSupportsLiveActivities raw Payload/Atlas.app/Info.plist | grep true
           zip -qry "$GITHUB_WORKSPACE/Atlas.ipa" Payload/Atlas.app
           unzip -t "$GITHUB_WORKSPACE/Atlas.ipa"
       - uses: actions/upload-artifact@v6

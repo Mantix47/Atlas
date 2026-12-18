@@ -10,4 +10,5 @@ Explore places and preview journeys on an interactive map for iPhone. Atlas runs
 - Record a walk with GPS while the app is open and replay it at the recorded pace.
 - Import and export GPX tracks and switch between standard and satellite maps.
 
-Simulation stays inside Atlas. Other apps continue to receive the actual device location. Saved journeys remain on your device. Map tiles and address searches may require internet access.
+Preview locations in Atlas or try an experimental USB developer session with Atlas Link on a trusted PC. Device simulation requires Developer Mode and a running companion. Check the Live Activity for journey status. Saved journeys remain on your device. Map tiles and address searches may require internet access.
+
