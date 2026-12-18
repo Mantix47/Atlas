@@ -17,21 +17,43 @@ struct PairingStore {
     func install(_ url:URL) throws {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard (try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max) < 1048576 else { throw CocoaError(.fileReadTooLarge) }
-        let data = try Data(contentsOf:url)
-        guard (try PropertyListSerialization.propertyList(from:data,format:nil)) is [String:Any] else { throw CocoaError(.fileReadCorruptFile) }
-        try prepare()
-        let test = pairingURL.deletingLastPathComponent().appending(path:UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at:test) }
-        try data.write(to:test,options:[.atomic,.completeFileProtection])
+        let bytes: Data
+        do {
+            let stream = try FileHandle(forReadingFrom:url)
+            defer { try? stream.close() }
+            bytes = try stream.read(upToCount:1048577) ?? Data()
+        } catch { throw PairImportError.read }
+        let data = try PairImport.normalized(bytes)
         var handle: OpaquePointer?
-        if let error = test.path.withCString({ rp_pairing_file_read($0,&handle) }) {
-            idevice_error_free(error)
-            throw CocoaError(.fileReadCorruptFile)
+        let err = data.withUnsafeBytes { (buffer:UnsafeRawBufferPointer) in
+            rp_pairing_file_from_bytes(buffer.bindMemory(to:UInt8.self).baseAddress,UInt(buffer.count),&handle)
         }
-        guard let handle else { throw CocoaError(.fileReadCorruptFile) }
+        if let err { idevice_error_free(err); throw PairImportError.invalid }
+        guard let handle else { throw PairImportError.invalid }
         rp_pairing_file_free(handle)
-        try data.write(to:pairingURL,options:[.atomic,.completeFileProtection])
+        do {
+            try prepare()
+            try data.write(to:pairingURL,options:[.atomic,.completeFileProtection])
+        } catch { throw PairImportError.save }
+    }
+}
+
+private struct PairPicker: UIViewControllerRepresentable {
+    var finish: (URL?) -> Void
+    func makeCoordinator() -> Handler { Handler(finish) }
+    func makeUIViewController(context:Context) -> UIDocumentPickerViewController {
+        let controller = UIDocumentPickerViewController(forOpeningContentTypes:[.propertyList,.xml,.data,.item],asCopy:true)
+        controller.delegate = context.coordinator
+        controller.allowsMultipleSelection = false
+        controller.shouldShowFileExtensions = true
+        return controller
+    }
+    func updateUIViewController(_ controller:UIDocumentPickerViewController,context:Context) {}
+    final class Handler:NSObject,UIDocumentPickerDelegate {
+        let finish:(URL?)->Void
+        init(_ finish:@escaping (URL?)->Void) { self.finish = finish }
+        func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) { finish(urls.first) }
+        func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) { finish(nil) }
     }
 }
 
@@ -174,13 +196,25 @@ struct DevicePanel: View {
                 }
                 Link("One-time pairing tool for your computer",destination:URL(string:"https://github.com/jkcoxson/idevice_pair/releases")!)
                 Text("Use RPPairing, not a SideStore .mobiledevicepairing file. Do not share your pairing file.")
-                Button("Import RPPairing") { importing = true }.disabled(pairing.isBusy)
-                    .fileImporter(isPresented:$importing,allowedContentTypes:[.item]) { result in
-                        do { try session.store.install(result.get()); session.check(); notice = "" }
-                        catch { notice = "Choose a valid RPPairing file for this phone." }
-                    }
             }
-            if !notice.isEmpty { Text(notice).foregroundStyle(.orange) }
+            Button(session.paired ? "Replace pairing file" : "Import RPPairing") {
+                notice = ""
+                importing = true
+            }.disabled(pairing.isBusy || session.enabled)
+            .sheet(isPresented:$importing) {
+                PairPicker { url in
+                    defer { importing = false }
+                    guard let url else { return }
+                    do {
+                        try session.store.install(url)
+                        session.check()
+                        session.lastIssue = ""
+                        notice = "Imported. Connect LocalDevVPN, then tap Teleport to test this pairing."
+                    } catch { notice = error.localizedDescription }
+                }.ignoresSafeArea()
+            }
+            if pairing.isBusy { Text("Pairing is in progress. Finish it or restart Atlas before importing a file.") }
+            if !notice.isEmpty { Text(notice).foregroundStyle(notice.hasPrefix("Imported") ? Color.mint : Color.orange) }
             Button(LocalDevVPN.isInstalled ? "Connect LocalDevVPN" : "Get LocalDevVPN") { LocalDevVPN.openOrInstall() }
             Label(session.route ? "VPN route detected" : "VPN route not found", systemImage:"network")
             Button("Refresh status") { session.check() }
