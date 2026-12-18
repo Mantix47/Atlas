@@ -145,7 +145,7 @@ final class PairOnDeviceService: ObservableObject {
         backgroundTask = .invalid
     }
 
-    private static func runBlockingAccept(outputPath: String, box: PairCallbackBox) {
+    nonisolated private static func runBlockingAccept(outputPath: String, box: PairCallbackBox) {
         let name = "Atlas"
         let model = "Mac17,7"
 
@@ -267,3 +267,4 @@ private func connectedTrampoline(context: UnsafeMutableRawPointer?) {
     let box = Unmanaged<PairCallbackBox>.fromOpaque(context).takeUnretainedValue()
     DispatchQueue.main.async { box.owner?.handleConnected() }
 }
+

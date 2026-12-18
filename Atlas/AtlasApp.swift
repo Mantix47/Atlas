@@ -95,7 +95,7 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
     let manager = CLLocationManager()
     @Published var recording = false
     @Published var error: String?
-    var receive: ((Spot)->Void)?
+    var receive: ((Spot)->Void)?\n    var softwareFlag: Bool?
     override init() {
         super.init()
         manager.delegate = self
@@ -117,7 +117,7 @@ final class GPS: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations values:[CLLocation]) {
         guard let last = values.last, last.horizontalAccuracy >= 0 else { return }
-        receive?(Spot(last.coordinate,time:last.timestamp.timeIntervalSince1970))
+        softwareFlag = last.sourceInformation?.isSimulatedBySoftware\n        receive?(Spot(last.coordinate,time:last.timestamp.timeIntervalSince1970))
         if !recording { receive = nil }
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -248,7 +248,7 @@ struct AtlasMap: View {
     var header: some View {
         HStack {
             VStack(alignment:.leading,spacing:4) {
-                Text(gps.recording ? "● RECORDING" : playing ? "● PLAYING" : cursor == nil ? "● NOT SPOOFING" : "● SIMULATING")
+                Text(gps.recording ? "● RECORDING" : device.enabled ? "● DEVICE SESSION" : playing ? "● PLAYING" : cursor == nil ? "● NOT SPOOFING" : "● PREVIEW")
                     .font(.caption2.monospaced().bold()).tracking(1.4).foregroundStyle(gps.recording ? Color.red : violet)
                 Text(cursor?.label ?? target?.label ?? "Pick a spot").font(.headline.monospacedDigit()).minimumScaleFactor(0.6)
             }
@@ -301,7 +301,7 @@ struct AtlasMap: View {
                 Spacer()
                 Button { if let target { name([target]) } } label: { Image(systemName:"star") }.disabled(target == nil)
                 Menu {
-                    Button("Save journey") { name(route) }.disabled(route.isEmpty)
+                    Button("Check iPhone location") { checkDeviceLocation() }.disabled(cursor == nil || gps.recording)\n                    Button("Save journey") { name(route) }.disabled(route.isEmpty)
                     Button("Import GPX") { importing = true }.disabled(gps.recording)
                     Button("Export GPX") { document = GPXFile(route); exporting = true }.disabled(route.isEmpty)
                     Button("Undo last point") { replace(Array(route.dropLast())) }.disabled(route.isEmpty || gps.recording)
@@ -399,6 +399,19 @@ struct AtlasMap: View {
         }.presentationDetents([.medium,.large])
     }
 
+    func checkDeviceLocation() {
+        guard let expected = cursor, !gps.recording else { return }
+        let requested = Date().timeIntervalSince1970
+        gps.receive = { actual in
+            let flag = gps.softwareFlag.map { $0 ? "Yes" : "No" } ?? "Unavailable"
+            let distance = Int(expected.distance(actual).rounded())
+            let stale = (actual.time ?? 0) < requested - 2
+            let note = stale ? "Cached result. Try again." : "Compared with the Atlas marker at the time of the request."
+            message = "iOS location: \(actual.label)\nDistance from marker: \(distance) m\nMarked as simulated by iOS: \(flag)\n\(note)"
+        }
+        gps.start(false)
+    }
+
     func search() {
         let parts = query.split(separator:",").compactMap { Double($0.trimmingCharacters(in:.whitespaces)) }
         if parts.count == 2 {
@@ -483,4 +496,5 @@ struct AtlasMap: View {
         }
     }
 }
+
 
