@@ -36,7 +36,7 @@ final class PairOnDeviceService: ObservableObject {
         }
     }
 
-    func start(pairingStore: PairingStore) {
+    func start() {
         guard !isBusy else { return }
         phase = .advertising
         pin = nil
@@ -45,18 +45,11 @@ final class PairOnDeviceService: ObservableObject {
 
         beginKeepAlive()
 
-        _ = pairingStore.pairingURL
-        try? FileManager.default.createDirectory(
-            at: pairingStore.pairingURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-
-        let outputPath = pairingStore.pairingURL.path
         let box = callbackBox
 
         worker = Thread {
             autoreleasepool {
-                Self.runBlockingAccept(outputPath: outputPath, box: box)
+                Self.runBlockingAccept(box: box)
             }
         }
         worker?.name = "atlaslocal.pairable-host"
@@ -145,7 +138,7 @@ final class PairOnDeviceService: ObservableObject {
         backgroundTask = .invalid
     }
 
-    nonisolated private static func runBlockingAccept(outputPath: String, box: PairCallbackBox) {
+    nonisolated private static func runBlockingAccept(box: PairCallbackBox) {
         let name = "Atlas"
         let model = "Mac17,7"
 
@@ -191,27 +184,22 @@ final class PairOnDeviceService: ObservableObject {
 
         defer { rp_pairing_file_free(outFile) }
 
-        let parent = (outputPath as NSString).deletingLastPathComponent
-        try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
-
-        let writeError = outputPath.withCString { path in
-            rp_pairing_file_write(outFile, path)
-        }
-        if let writeError {
-            let message: String
-            if let cMessage = writeError.pointee.message {
-                message = String(cString: cMessage)
-            } else {
-                message = "Failed to write pairing file"
-            }
-            idevice_error_free(writeError)
-            DispatchQueue.main.async {
-                box.owner?.handleFailure("Paired, but failed to save file: \(message)")
-            }
+        var pointer: UnsafeMutablePointer<UInt8>?
+        var length: UInt = 0
+        if let error = rp_pairing_file_to_bytes(outFile, &pointer, &length) {
+            idevice_error_free(error)
+            DispatchQueue.main.async { box.owner?.handleFailure("Could not encode the pairing.") }
             return
         }
-
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete], ofItemAtPath: outputPath)
+        guard let pointer else {
+            DispatchQueue.main.async { box.owner?.handleFailure("Pairing returned no data.") }
+            return
+        }
+        defer { idevice_data_free(pointer, length) }
+        guard length > 0, PairingStore().save(Data(bytes:pointer,count:Int(length))) else {
+            DispatchQueue.main.async { box.owner?.handleFailure("Could not save to Keychain. Unlock and try again.") }
+            return
+        }
         DispatchQueue.main.async { box.owner?.handleSuccess() }
     }
 }

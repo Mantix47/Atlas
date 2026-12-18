@@ -7,3 +7,4 @@ Vendor/idevice/*.a
 !Atlas/Live.plist
 *.mobiledevicepair
 *.PLIST
+!Atlas/AtlasTunnel.plist

@@ -14,8 +14,8 @@ enum LocationEngineError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidIP: return "Tunnel IP is invalid. Check Settings → Tunnel IP (usually 10.7.0.1)."
-        case .pairingRead: return "Could not read the RPPairing file. Generate one with idevice_pair in RPPairing mode."
-        case .tunnelCreate: return "Could not open the developer tunnel. Is LocalDevVPN connected on Wi‑Fi?"
+        case .pairingRead: return "Unlock the phone and check on-device pairing."
+        case .tunnelCreate: return "Could not open the developer tunnel. Is Atlas Local connected on Wi‑Fi?"
         case .remoteServer: return "Connected to the tunnel but RemoteXPC handshake failed."
         case .simulationCreate: return "Could not open Apple’s location simulation service."
         case .locationSet: return "Failed to set simulated coordinates."
@@ -58,10 +58,10 @@ enum LocationEngine {
 
     static var isSessionActive: Bool { locationSimulation != nil }
 
-    static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Result<Void, LocationEngineError> {
+    static func set(latitude: Double, longitude: Double, deviceIP: String) -> Result<Void, LocationEngineError> {
         var result: Result<Void, LocationEngineError> = .failure(.locationSet)
         queue.sync {
-            let code = setLocked(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
+            let code = setLocked(latitude: latitude, longitude: longitude, deviceIP: deviceIP)
             result = code == ok ? .success(()) : .failure(.from(code: code))
         }
         return result
@@ -95,7 +95,7 @@ enum LocationEngine {
         }
     }
 
-    private static func setLocked(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Int32 {
+    private static func setLocked(latitude: Double, longitude: Double, deviceIP: String) -> Int32 {
         if let locationSimulation {
             if let err = location_simulation_set(locationSimulation, latitude, longitude) {
                 idevice_error_free(err)
@@ -112,7 +112,11 @@ enum LocationEngine {
         guard inetResult == 1 else { return invalidIP }
 
         var pairingHandle: OpaquePointer?
-        if let pairingError = pairingPath.withCString({ rp_pairing_file_read($0, &pairingHandle) }) {
+        guard let record = PairingStore().read() else { return pairingRead }
+        let parseError = record.withUnsafeBytes { (buffer:UnsafeRawBufferPointer) in
+            rp_pairing_file_from_bytes(buffer.bindMemory(to:UInt8.self).baseAddress, UInt(buffer.count), &pairingHandle)
+        }
+        if let pairingError = parseError {
             idevice_error_free(pairingError)
             return pairingRead
         }

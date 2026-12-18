@@ -1,12 +1,12 @@
-# Atlas
+# Atlas Local
 
-Plan routes, save places, and preview journeys on iPhone. Atlas runs on iOS 18 or later with an English interface and no trial deadline.
+Explore maps, plan journeys and test simulated positions on your own iPhone. Atlas Local includes its own local developer tunnel and pairs directly on iOS 27. Pairing stays in the iPhone Keychain. No pairing file import is required.
 
-- Search for a place or tap a map point, then use Teleport or the joystick.
-- Record walks, import and export GPX, adjust playback speed and repeat journeys.
-- Use the map preview independently, or choose Device GPS in Settings for experimental developer location simulation.
-- Connect LocalDevVPN and use your own device pairing. iOS 27 offers on-device pairing. Earlier versions require a one-time RPPairing import from a computer.
-- Tap Teleport to check pairing and the VPN route. Atlas compares the target with a fresh iOS reading. Use the menu to check again, or choose Preview on map only. Tap Stop before disconnecting.
+## Setup
 
-The device session uses developer simulation. Apps may identify or ignore simulated locations. USB is optional after pairing. Atlas does not modify Wi-Fi location responses.
+1. Sign Atlas and AtlasTunnel with provisioning profiles that allow Network Extensions (packet tunnel provider). Keep the embedded extensions intact. Free Personal Team signing cannot run the built-in tunnel.
+2. Enable Developer Mode. In Atlas Settings, choose Pair on this iPhone. Authorize pairing in iOS Settings on a trusted network. This may replace an earlier developer pairing.
+3. Connect Atlas Local and approve the VPN profile. Only the local developer address is routed. Connecting may interrupt an existing VPN.
+4. Pick a target and tap Teleport. Verify the result in Maps. Stop the simulation before disconnecting.
 
+This experimental build requires device testing. Apps may identify or ignore simulated readings.
