@@ -1,14 +1,13 @@
 # Atlas
 
-Atlas is an iPhone route planner for iOS 18 and later. Pick points on a map, see how far apart they are, and return to your saved route anytime.
+Explore places and preview journeys on an interactive map for iPhone. Atlas runs on iOS 18 or later, with an English interface and no login or trial deadline.
 
 ## Features
 
-- Tap the map to select a location and view its coordinates.
-- Connect points in order and see the total straight-line distance in kilometers.
-- Undo the last point or remove individual stops from the list.
-- Tap a saved point to center the map on it.
-- Keep one route on your device between sessions.
-- Use the Arabic interface without an account, subscription, or trial deadline.
+- Search by address or coordinates and save favorite places.
+- Tap **Teleport** to move the Atlas marker instantly, or steer with the joystick.
+- Build routes, measure distances, adjust playback speed, and repeat journeys.
+- Record a walk with GPS while the app is open and replay it at the recorded pace.
+- Import and export GPX tracks and switch between standard and satellite maps.
 
-Map details may require an internet connection.
+Simulation stays inside Atlas. Other apps continue to receive the actual device location. Saved journeys remain on your device. Map tiles and address searches may require internet access.
