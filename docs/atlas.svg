@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340">
+<defs>
+<linearGradient id="night" x2="1" y2=".35"><stop stop-color="#111226"/><stop offset="1" stop-color="#282458"/></linearGradient>
+<linearGradient id="road"><stop stop-color="#aa91ff"/><stop offset="1" stop-color="#64e7da"/></linearGradient>
+<pattern id="blocks" width="150" height="112" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)"><path d="M0 1H150M1 0V112M74 0V112M0 72H150M74 37H150" stroke="#aca4f7" stroke-opacity=".16" stroke-width="2" fill="none"/></pattern>
+<clipPath id="clip"><rect width="1200" height="340" rx="26"/></clipPath>
+</defs>
+<g clip-path="url(#clip)">
+<rect width="1200" height="340" fill="url(#night)"/>
+<path d="M520 0H1200V340H470Q630 180 520 0" fill="url(#blocks)"/>
+<path d="M680 -40Q610 115 820 150T1020 380" fill="none" stroke="#131733" stroke-width="54"/>
+<path d="M680 -40Q610 115 820 150T1020 380" fill="none" stroke="#383c7b" stroke-width="40"/>
+<g fill="none" stroke-linecap="round"><path d="M601 258L747 190Q766 182 757 163L731 110Q722 92 742 84L814 50Q832 41 842 61L904 194Q913 214 932 203L1072 138" stroke="#12152a" stroke-width="18"/><path d="M601 258L747 190Q766 182 757 163L731 110Q722 92 742 84L814 50Q832 41 842 61L904 194Q913 214 932 203L1072 138" stroke="url(#road)" stroke-width="8"/></g>
+<circle cx="601" cy="258" r="13" fill="#997cf8" stroke="white" stroke-width="5"/>
+<circle cx="1072" cy="138" r="58" fill="#67e5d6" opacity=".13"/>
+<path d="M1072 140Q1036 103 1036 84A36 36 0 1 1 1108 84Q1108 103 1072 140" fill="#71e9da"/><circle cx="1072" cy="84" r="13" fill="#202047"/>
+<g font-family="Arial,Helvetica,sans-serif" fill="white">
+<text x="68" y="80" font-size="18" font-weight="bold" letter-spacing="5" fill="#a99bff">MAPS FOR iPHONE</text>
+<text x="60" y="198" font-size="122" font-weight="bold" letter-spacing="-6">Atlas</text>
+<text x="68" y="262" font-size="28" fill="#dddafa">Plan a route. Record a walk. Replay it.</text>
+</g></g></svg>
